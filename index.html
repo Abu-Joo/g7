@@ -1,0 +1,274 @@
+3z3zoz, [12/19/2025 7:29 AM]
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Green7 Slot Game</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: "Poppins", sans-serif;
+      background: #0a0f0d;
+      color: #d4f8c4;
+      display: flex; justify-content: center; align-items: center;
+      height: 100vh;
+    }
+    .container {
+      width: 100%; max-width: 400px;
+      padding: 20px;
+    }
+    header {
+      display: flex; justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+    }
+    .btn {
+      background: #0b3d28;
+      border: 2px solid #23d160;
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: 0.2s ease;
+    }
+    .btn:hover {
+      background: #23d160;
+      color: #0a0f0d;
+    }
+    .card {
+      background: #0c1a14;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      box-shadow: 0px 0px 20px #1f5134;
+    }
+    .slots {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      font-size: 50px;
+      margin-bottom: 12px;
+    }
+    .slot {
+      width: 60px; height: 60px;
+      background: #11261a;
+      border-radius: 8px;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .hidden { display: none; }
+    .result {
+      margin: 12px 0;
+      font-size: 18px;
+      min-height: 24px;
+    }
+    .spins {
+      margin: 6px 0;
+      font-size: 16px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div id="walletStatus">Wallet: Not connected</div>
+    <button id="connectBtn" class="btn">CONNECT WALLET</button>
+  </header>
+
+  <main>
+    <div id="gameCard" class="card">
+      <div class="slots" id="slots">
+        <div class="slot">7</div>
+        <div class="slot">7</div>
+        <div class="slot">7</div>
+      </div>
+      <div id="resultText" class="result"></div>
+      <div id="spinsLeft" class="spins">Spins left: 0</div>
+      <button id="spinBtn" class="btn spinBtn">SPIN</button>
+      <button id="payBtn" class="btn payBtn hidden">UNLOCK 4 MORE SPINS (0.00007 SOL)</button>
+    </div>
+  </main>
+</div>
+
+<!-- Solana JS SDK -->
+<script src="https://unpkg.com/@solana/web3.js@latest/lib/index.iife.js"></script>
+
+<script>
+  const SOLANA_NETWORK = "mainnet-beta";
+  const RECIPIENT_ADDRESS = "HzHVrDAzMgPzYFKu4njjycMEGV8XNxgWS3YeqUcQAJQx";
+  const RPC_ENDPOINT = "https://api.mainnet-beta.solana.com";
+
+  const walletStatus = document.getElementById("walletStatus");
+  const connectBtn = document.getElementById("connectBtn");
+  const spinBtn = document.getElementById("spinBtn");
+  const payBtn = document.getElementById("payBtn");
+  const slotsEl = document.getElementById("slots");
+  const resultText = document.getElementById("resultText");
+  const spinsLeftText = document.getElementById("spinsLeft");
+
+  let userAddress = null;
+
+  const STORAGE_KEYS = {
+    spinsUsed: "g7_spins_used",
+    lastReset: "g7_last_reset",
+    paidSpins: "g7_paid_spins"
+  };
+
+  init();
+
+  function init(){
+    updateLocalState();
+    updateUI();
+  }
+
+  connectBtn.onclick = async () => {
+    console.log("connect clicked");
+    if (!window.solana || !window.solana.isPhantom) {
+      alert("Install Phantom wallet first!");
+      window.open("https://phantom.app", "_blank");
+      return;
+    }
+    try {
+      const resp = await window.solana.connect();
+      userAddress = resp.publicKey.toString();
+      walletStatus.innerText = Wallet: ${short(userAddress)};
+      updateUI();
+    } catch (err) {
+      console.error("Wallet connection failed", err);
+    }
+  };
+
+  spinBtn.onclick = () => {
+    console.log("spin clicked");
+    spinLogic();
+    updateUI();
+  };
+
+  payBtn.onclick = async () => {
+    console.log("payment clicked");
+    if(!userAddress){
+      alert("Connect wallet first!");
+      return;
+    }
+    try {
+      const sig = await sendSolPayment(0.00007);
+      alert("Payment success: " + sig);
+      addPaidSpins(4);
+      updateUI();
+
+3z3zoz, [12/19/2025 7:29 AM]
+} catch(e) {
+      console.error(e);
+      alert("Payment failed");
+    }
+  };
+
+  function short(addr){
+    return addr ? addr.slice(0,4) + "..." + addr.slice(-4) : "";
+  }
+
+  function getLocal(key, def=0){
+    return parseInt(localStorage.getItem(key) || def);
+  }
+
+  function setLocal(key, val){
+    localStorage.setItem(key, val.toString());
+  }
+
+  function resetDaily(){
+    setLocal(STORAGE_KEYS.spinsUsed, 0);
+    setLocal(STORAGE_KEYS.lastReset, Date.now());
+  }
+
+  function updateLocalState(){
+    const lastReset = getLocal(STORAGE_KEYS.lastReset);
+    if(!lastReset || (Date.now() - lastReset) > (24*60*60*1000)){
+      resetDaily();
+    }
+  }
+
+  function getFreeLeft(){
+    return Math.max(4 - getLocal(STORAGE_KEYS.spinsUsed), 0);
+  }
+
+  function getPaidLeft(){
+    return getLocal(STORAGE_KEYS.paidSpins);
+  }
+
+  function addPaidSpins(n){
+    setLocal(STORAGE_KEYS.paidSpins, getPaidLeft()+n);
+  }
+
+  function useSpin(){
+    if(getFreeLeft()>0){
+      setLocal(STORAGE_KEYS.spinsUsed, getLocal(STORAGE_KEYS.spinsUsed)+1);
+      return true;
+    }
+    if(getPaidLeft()>0){
+      setLocal(STORAGE_KEYS.paidSpins, getPaidLeft()-1);
+      return true;
+    }
+    return false;
+  }
+
+  function randomSpin() {
+    const rand = Math.random()*100;
+    if(rand <= 5) return "green";
+    if(rand <= 20) return "blue";
+    if(rand <= 40) return "gold";
+    return "mix";
+  }
+
+  function spinLogic(){
+    if(!useSpin()){
+      alert("Out of spins! Pay or try 24h later.");
+      return;
+    }
+
+    const color = randomSpin();
+    for (let slot of slotsEl.children) {
+      slot.style.color = color;
+    }
+
+    if(color === "green"){
+      resultText.innerText = "WIN +1000 G7 🎉";
+    } else if(color === "blue"){
+      resultText.innerText = "WIN +300 G7 🎉";
+    } else if(color === "gold"){
+      resultText.innerText = "WIN +100 G7 🎉";
+    } else {
+      resultText.innerText = "Try again 🍀";
+    }
+  }
+
+  function updateUI(){
+    spinsLeftText.innerText = Spins left: ${getFreeLeft() + getPaidLeft()};
+    payBtn.classList.toggle("hidden", getFreeLeft()+getPaidLeft() > 0);
+  }
+
+  async function sendSolPayment(amountSOL) {
+    const connection = new solanaWeb3.Connection(RPC_ENDPOINT);
+    const fromPubkey = window.solana.publicKey;
+
+    const transaction = new solanaWeb3.Transaction().add(
+      solanaWeb3.SystemProgram.transfer({
+        fromPubkey,
+        toPubkey: new solanaWeb3.PublicKey(RECIPIENT_ADDRESS),
+        lamports: amountSOL * solanaWeb3.LAMPORTS_PER_SOL,
+      })
+    );
+
+    transaction.feePayer = fromPubkey;
+    transaction.recentBlockhash = (await connection.getRecentBlockhash()).blockhash;
+
+    const signed = await window.solana.signTransaction(transaction);
+    const signature = await connection.sendRawTransaction(signed.serialize());
+    await connection.confirmTransaction(signature);
+    return signature;
+  }
+</script>
+</body>
+</html>
